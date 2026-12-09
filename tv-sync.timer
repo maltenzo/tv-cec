@@ -1,9 +1,9 @@
 [Unit]
-Description=Sincronizar video cada 1 min
+Description=Sincronizar video cada 10 min (respaldo; tv-listen sincroniza al instante)
 
 [Timer]
 OnBootSec=1min
-OnUnitActiveSec=1min
+OnUnitActiveSec=10min
 
 [Install]
 WantedBy=timers.target

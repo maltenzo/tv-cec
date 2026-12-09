@@ -1,0 +1,12 @@
+[Unit]
+Description=Esperar cambios de la API y sincronizar al instante
+After=network-online.target
+
+[Service]
+User=pi
+ExecStart=/usr/local/bin/tv-listen
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

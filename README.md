@@ -62,7 +62,7 @@ Sin TLS ni puertos abiertos: acceder desde afuera con Tailscale (`http://<nombre
 
 **Editar la UI:** el código está en `server/web/` (Vite + React + Mantine). `cd server/web && npm i && npm run build` genera `server/index.html` (un solo archivo, se commitea: Railway no necesita Node). Para desarrollar: `API=https://<app>.up.railway.app npm run dev`.
 
-`server/` es un servicio aparte (Railway → Root Directory `server`, variable `API_TOKEN`, volumen en `/data`). La Pi *consulta* la API cada minuto (`tv-sync.timer`): sin puertos abiertos. Todo con `Authorization: Bearer $API_TOKEN`.
+`server/` es un servicio aparte (Railway → Root Directory `server`, variable `API_TOKEN`, volumen en `/data`). La Pi abre un long-poll a `/wait` (`tv-listen`) y sincroniza apenas cambia algo; `tv-sync.timer` (cada 10 min) queda de respaldo. Sin puertos abiertos. Todo con `Authorization: Bearer $API_TOKEN`.
 
 ```bash
 H="Authorization: Bearer $API_TOKEN"

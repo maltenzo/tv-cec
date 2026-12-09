@@ -3,7 +3,7 @@
 POST /media?name=a.mp4 (cuerpo = el archivo) · GET /media/<sha> · DELETE /media/<sha>
 POST /status {"tv": "on", "video": true} (lo manda la Pi) · GET /status
 POST /command {"cmd": "on"|"off"|"console"} (la Pi lo ejecuta en su próximo ciclo)
-GET / (la UI, sin token) · GET /state · PUT /state {"playlist": [sha, ...], "schedule": {"on": "08:00", "off": "22:00"} | null}"""
+GET /wait?v=<versión> (long-poll, lo usa tv-listen) · GET / (la UI, sin token) · GET /state · PUT /state {"playlist": [sha, ...], "schedule": {"on": "08:00", "off": "22:00"} | null}"""
 import gzip, hashlib, hmac, json, os, re, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -17,6 +17,7 @@ SHA = re.compile(r"[0-9a-f]{64}")
 HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 PAGE = gzip.compress(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), "rb").read())  # ~750 KB -> ~190 KB: egress cuesta
 STATUS = {}  # ponytail: en memoria (se pierde al reiniciar, la Pi lo repone en 15 s)
+VER, COND = [int(time.time())], threading.Condition()  # versión de state.json: la Pi se despierta cuando cambia (arranca con la hora para que un reinicio del server también la despierte)
 LOCK = threading.Lock()  # ponytail: lock global para leer-modificar-escribir state.json; sobra para un solo usuario
 
 
@@ -31,6 +32,9 @@ def save(s):
     os.makedirs(DATA, exist_ok=True)
     json.dump(s, open(STATE + ".tmp", "w"))
     os.replace(STATE + ".tmp", STATE)
+    with COND:
+        VER[0] += 1
+        COND.notify_all()
 
 
 class H(BaseHTTPRequestHandler):
@@ -66,6 +70,11 @@ class H(BaseHTTPRequestHandler):
             return
         if self.path == "/state":
             return self.send(200, load())
+        if urlparse(self.path).path == "/wait":  # long-poll: responde cuando cambia el estado, o a los 25 s (la Pi vuelve a preguntar)
+            v = parse_qs(urlparse(self.path).query).get("v", [""])[0]
+            with COND:
+                COND.wait_for(lambda: str(VER[0]) != v, 25)
+                return self.send(200, {"v": VER[0]})
         if self.path == "/status":
             st = STATUS.copy()
             return self.send(200, {"tv": st["tv"], "video": st["video"], "age": time.time() - st["at"]} if st else None)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Corre cada minuto en la Pi: sincroniza con la API (baja lo que falta, playlist.m3u) y aplica el horario.
+"""Corre en la Pi (lo llama tv-listen al instante y el timer cada 10 min de respaldo): sincroniza con la API (baja lo que falta, playlist.m3u) y aplica el horario.
 Config en /etc/tv-sync.conf (o $TV_SYNC_CONF): líneas URL=... y TOKEN=...; opcional DIR=... (default: $HOME)."""
-import datetime, hashlib, json, os, pathlib, socket, subprocess, sys, time, urllib.request
+import datetime, fcntl, hashlib, json, os, pathlib, socket, subprocess, sys, time, urllib.request
 
 CONF = os.environ.get("TV_SYNC_CONF", "/etc/tv-sync.conf")
 if not os.path.exists(CONF):
@@ -9,6 +9,9 @@ if not os.path.exists(CONF):
 conf = dict(l.strip().split("=", 1) for l in open(CONF) if "=" in l)
 URL, DIR = conf["URL"], pathlib.Path(conf.get("DIR") or pathlib.Path.home())
 MEDIA, M3U, CACHE, LAST, CMD, RETRY = DIR / "media", DIR / "playlist.m3u", DIR / "schedule.json", DIR / "schedule.last", DIR / "command.last", DIR / "download.retry"
+
+
+fcntl.flock(open("/tmp/tv-sync.lock", "w"), fcntl.LOCK_EX)  # el timer y tv-listen pueden coincidir: de a uno (se suelta al terminar el proceso)
 
 
 def api(path):

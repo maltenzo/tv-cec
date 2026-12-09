@@ -1,5 +1,5 @@
 """python3 -m unittest discover tests — levanta el server real en local y corre tv-sync contra él (systemctl y tv falsos)."""
-import hashlib, json, os, pathlib, socket, subprocess, tempfile, time, unittest, urllib.error, urllib.request
+import threading, hashlib, json, os, pathlib, socket, subprocess, tempfile, time, unittest, urllib.error, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PORT, TOKEN = "8123", "t"
@@ -51,6 +51,13 @@ class T(unittest.TestCase):
         if now:
             env["TV_NOW"] = now
         return subprocess.run([ROOT / "tv-sync"], env=env).returncode
+
+    def test_wait_despierta_con_cambios(self):
+        v = call("GET", "/wait?v=0")["v"]  # versión distinta: responde ya
+        t = time.time()
+        threading.Timer(0.5, call, ["PUT", "/state", {"schedule": None}]).start()
+        self.assertNotEqual(call("GET", f"/wait?v={v}")["v"], v)
+        self.assertLess(time.time() - t, 5)
 
     def log(self, cmd):
         p = self.d / f"{cmd}.log"
