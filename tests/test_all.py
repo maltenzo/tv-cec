@@ -199,7 +199,13 @@ class T(unittest.TestCase):
         self.assertEqual(call("POST", "/status", {"tv": "on"}), 400)
         self.assertEqual(call("POST", "/status", {"tv": "on", "video": "si"}), 400)
         self.assertEqual(call("POST", "/status", {"tv": "on", "video": True}, token="mal"), 401)
-        self.sync()  # el tv falso responde "on" y el systemctl falso "activo"
+        env = {**os.environ, "TV_SYNC_CONF": str(self.d / "tv-sync.conf"), "PATH": f"{self.d}/bin:{os.environ['PATH']}", "TV_SYNC_BIN": str(ROOT / "tv-sync")}
+        lis = subprocess.Popen([ROOT / "tv-listen"], env=env)  # el tv falso responde "on" y el systemctl falso "activo"
+        self.addCleanup(lis.kill)
+        for _ in range(50):
+            if call("GET", "/status"):
+                break
+            time.sleep(0.1)
         st = call("GET", "/status")
         self.assertEqual((st["tv"], st["video"]), ("on", True))
         self.assertLess(st["age"], 10)

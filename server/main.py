@@ -3,7 +3,7 @@
 POST /media?name=a.mp4 (cuerpo = el archivo) · GET /media/<sha> · DELETE /media/<sha>
 POST /status {"tv": "on", "video": true} (lo manda la Pi) · GET /status
 POST /command {"cmd": "on"|"off"|"console"} (la Pi lo ejecuta en su próximo ciclo)
-GET /wait?v=<versión> (long-poll, lo usa tv-listen) · GET / (la UI, sin token) · GET /state · PUT /state {"playlist": [sha, ...], "schedule": {"on": "08:00", "off": "22:00"} | null}"""
+GET /wait?v=<versión>&tv=on&video=1 (long-poll de tv-listen; tv y video son el estado de la Pi) · GET / (la UI, sin token) · GET /state · PUT /state {"playlist": [sha, ...], "schedule": {"on": "08:00", "off": "22:00"} | null}"""
 import gzip, hashlib, hmac, json, os, re, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -71,7 +71,10 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/state":
             return self.send(200, load())
         if urlparse(self.path).path == "/wait":  # long-poll: responde cuando cambia el estado, o a los 25 s (la Pi vuelve a preguntar)
-            v = parse_qs(urlparse(self.path).query).get("v", [""])[0]
+            q = parse_qs(urlparse(self.path).query)
+            v = q.get("v", [""])[0]
+            if "tv" in q and len(q["tv"][0]) < 20:  # la Pi cuenta su estado en cada pregunta; además sirve de latido ("age" en /status)
+                STATUS.update(tv=q["tv"][0], video=q.get("video") == ["1"], at=time.time())
             with COND:
                 COND.wait_for(lambda: str(VER[0]) != v, 25)
                 return self.send(200, {"v": VER[0]})

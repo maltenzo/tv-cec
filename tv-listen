@@ -1,13 +1,27 @@
 #!/usr/bin/env python3
-"""Long-poll a la API: apenas cambia algo corre tv-sync. Misma config que tv-sync. El timer de tv-sync queda de respaldo."""
-import json, os, subprocess, sys, time, urllib.request
+"""Long-poll a la API: apenas cambia algo corre tv-sync, y en cada pregunta le cuenta a la API cómo está la tele (la UI lo muestra). Misma config que tv-sync. El timer de tv-sync queda de respaldo."""
+import json, os, subprocess, sys, time, urllib.parse, urllib.request
 
 CONF = os.environ.get("TV_SYNC_CONF", "/etc/tv-sync.conf")
 conf = dict(l.strip().split("=", 1) for l in open(CONF) if "=" in l) if os.path.exists(CONF) else sys.exit(0)
-v = ""
-while True:
+
+
+def status():
+    """Estado de la tele y del video: consultar el CEC cuesta, por eso solo una vez por minuto."""
     try:
-        req = urllib.request.Request(f"{conf['URL']}/wait?v={v}", headers={"Authorization": "Bearer " + conf["TOKEN"]})
+        tv = subprocess.run(["tv", "status"], capture_output=True, text=True, timeout=20).stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        tv = "unknown"
+    video = subprocess.run(["systemctl", "is-active", "--quiet", "tv-video"]).returncode == 0
+    return urllib.parse.urlencode({"tv": tv, "video": int(video)})
+
+
+v, st, st_at = "", "", 0
+while True:
+    if time.time() - st_at > 60:
+        st, st_at = status(), time.time()
+    try:
+        req = urllib.request.Request(f"{conf['URL']}/wait?v={v}&{st}", headers={"Authorization": "Bearer " + conf["TOKEN"]})
         new = json.load(urllib.request.urlopen(req, timeout=40))["v"]
     except (OSError, ValueError, KeyError):
         time.sleep(10)  # sin red o server reiniciando
